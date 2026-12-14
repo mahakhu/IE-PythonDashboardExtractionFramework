@@ -18,6 +18,50 @@ def chart(points):
 
 
 class AssessmentTests(unittest.TestCase):
+    def test_page_route_requires_exact_origin_and_route(self):
+        target_origin = assessment.origin("https://example.test/")
+        assessment.validate_page_route(
+            "https://example.test/#/dashboard/overview?year=2025",
+            target_origin,
+            "/dashboard/overview",
+        )
+        for page_url, route in (
+            ("https://other.test/#/dashboard/overview", "/dashboard/overview"),
+            ("https://example.test/#/dashboard/fsa", "/dashboard/overview"),
+        ):
+            with self.subTest(page_url=page_url), self.assertRaises(ValueError):
+                assessment.validate_page_route(page_url, target_origin, route)
+
+    def test_all_pages_results_contain_inventory_only(self):
+        pages = [{
+            "name": "Overview",
+            "route": "/dashboard/overview",
+            "api_responses": [{
+                "path": "/api/persona-series/ov_level",
+                "method": "GET",
+                "status": 200,
+                "content_type": "application/json",
+                "cache_control": None,
+                "rate_header_present": False,
+            }],
+            "network_observations_truncated": False,
+            "inventory": {
+                "headings": ["Overview"],
+                "controls": ["Year"],
+                "tables": [{"headers": ["Region"], "row_count": 3}],
+                "visible_chart_count": 2,
+            },
+        }]
+        with tempfile.TemporaryDirectory() as parent:
+            output = Path(parent) / "inventory"
+            summary = assessment.write_all_pages_results(output, pages)
+            saved = json.loads((output / "assessment.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["scope"], "manual_all_pages_ui_inventory")
+            self.assertEqual(saved["pages"], pages)
+            self.assertFalse((output / "chart-data.csv").exists())
+            self.assertFalse((output / "chart-data.json").exists())
+            self.assertNotIn("points", saved)
+
     def test_chart_requires_expected_shape_axes_and_finite_values(self):
         point = [100.0, -2.0, 1000, "A1A", "GROW"]
         self.assertEqual(assessment.validate_chart(chart([point])), [point])
@@ -172,6 +216,46 @@ class AssessmentTests(unittest.TestCase):
             self.assertEqual(result, 2)
             self.assertFalse(output.exists())
             probe.assert_not_called()
+            browser.close.assert_called_once()
+
+    @unittest.skipUnless(importlib.util.find_spec("playwright"), "Playwright not installed")
+    def test_main_all_pages_requires_manual_visits_and_saves_inventory(self):
+        browser = MagicMock()
+        page = browser.new_context.return_value.new_page.return_value
+        page.url = "https://example.test/"
+        page.evaluate.return_value = {
+            "headings": ["Page heading"],
+            "controls": ["Year"],
+            "tables": [{"headers": ["Region"], "row_count": 2}],
+            "visible_chart_count": 1,
+        }
+        playwright = MagicMock()
+        playwright.chromium.launch.return_value = browser
+        manager = MagicMock()
+        manager.__enter__.return_value = playwright
+        route_iterator = iter(assessment.PAGE_ROUTES)
+
+        def navigate_for_prompt(prompt):
+            if "begin" not in prompt:
+                _, route = next(route_iterator)
+                page.url = f"https://example.test/#{route}"
+            return ""
+
+        with tempfile.TemporaryDirectory() as parent:
+            output = Path(parent) / "run"
+            args = [
+                "--url", "https://example.test/", "--authorized", "--synthetic-data",
+                "--all-pages", "--output", str(output),
+            ]
+            with patch("playwright.sync_api.sync_playwright", return_value=manager), \
+                    patch("builtins.input", side_effect=navigate_for_prompt):
+                result = assessment.main(args)
+            self.assertEqual(result, 0)
+            saved = json.loads((output / "assessment.json").read_text(encoding="utf-8"))
+            self.assertEqual(saved["page_count"], 8)
+            self.assertEqual(saved["pages"][-1]["route"], "/builder")
+            self.assertEqual(page.evaluate.call_count, 8)
+            self.assertFalse((output / "chart-data.json").exists())
             browser.close.assert_called_once()
 
 

@@ -1,16 +1,17 @@
-# Persona Intelligence FSA extraction assessment
+# Persona Intelligence application assessment
 
-A bounded, app-specific Python tool that collects the points already visible
-in the signed-in FSA opportunity matrix. It records selected filters and
-metadata for up to 200 observed first-party API responses, and can optionally
-make one anonymous GET and one anonymous GraphQL introspection POST.
+This project contains a manual, bounded assessment workflow for the Persona
+Intelligence application, plus a separate FSA chart-capture mode. The
+all-pages workflow covers Overview, Province and Territories, CMA, FSA,
+Generational, Gender, Summary Report, and Chart Builder.
 
-It does **not** test comprehensive scraping resistance, slicing correctness,
-pagination, rate limits, exports, role or tenant isolation, or monitoring.
-It cannot establish that the app is secure or that the full dataset can be
-reconstructed. Successful execution means collection completed, not that a
-security control passed. This new script has unit tests but has not yet been
-verified end-to-end against the live app.
+The all-pages workflow requires a person to navigate each page in an approved
+test environment. It records route, visible headings and control labels,
+table headers and row counts, chart-region counts, and limited first-party
+API response metadata. It does not crawl or navigate pages automatically, and
+does not save chart/table values or API response bodies. It is not a security
+certification and does not establish backend completeness, authorization,
+tenant isolation, or that the application is secure.
 
 ## Setup and run
 
@@ -21,34 +22,64 @@ approved test account. On Windows, from this folder:
 py -3 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m playwright install chromium
-.\.venv\Scripts\python.exe assessment.py --url 'https://<approved-host>/' --authorized --synthetic-data --output .\outputs\run-001
+.\.venv\Scripts\python.exe assessment.py --all-pages --url 'https://<approved-host>/' --authorized --synthetic-data --output .\outputs\run-001
 ```
 
-In the opened browser, sign in and open the FSA opportunity matrix. Set Age,
-Income and Wealth to All and the growth window to 2025-2035 projected. Once
-loaded, press Enter in the terminal. Use a new output directory for each run;
-existing directories are never overwritten. `--browser-executable` selects
-an installed Chromium browser. A failed write may leave a partial directory;
-inspect it and choose a new path. Run unit tests with
+Sign in with the approved test account. Then manually visit each documented
+route, wait for the page to finish loading, and press Enter in the terminal
+when prompted:
+
+1. `#/dashboard/overview`
+2. `#/dashboard/province`
+3. `#/dashboard/cma`
+4. `#/dashboard/fsa`
+5. `#/dashboard/generation`
+6. `#/dashboard/gender`
+7. `#/report`
+8. `#/builder`
+
+The workflow stops if the current page is not the expected route or if it
+observes a first-party API 403 or 429, and does not write a report for an
+incomplete walkthrough. Since you navigate manually, it cannot prevent
+requests made by the application during browsing. It does not click through
+pages for you. Use a new output directory for each run; existing directories
+are never overwritten. This mode does not support anonymous probes.
+
+The default mode remains the narrower FSA chart capture. In the opened
+browser, sign in and open the FSA opportunity matrix. Set Age, Income and
+Wealth to All and the growth window to 2025-2035 projected, then press Enter.
+It saves chart data and can optionally make explicitly selected same-origin
+anonymous probes. Use only approved endpoints and synthetic data.
+
+`--browser-executable` selects an installed Chromium browser. A failed write
+may leave a partial directory; inspect it and choose a new path. Run unit tests with
 `.\.venv\Scripts\python.exe -m unittest discover -s tests -v`.
 
-The tool stops collection if it observes a first-party API 403 or 429.
-Events may be processed only after Enter; it cannot stop requests made while
-you browse manually. Optional probes require explicitly approved same-origin
-`/api/` endpoints: `--anonymous-url 'https://<host>/api/<path>'` sends one
-GET; `--anonymous-graphql-url 'https://<host>/api/<path>'` sends one fixed,
-read-only introspection POST. Neither follows redirects. A 403 or 429 from the
-GET skips the POST. Statuses alone do not prove authorization or throttling.
+In FSA chart-capture mode, optional probes require explicitly approved
+same-origin `/api/` endpoints: `--anonymous-url 'https://<host>/api/<path>'`
+sends one GET; `--anonymous-graphql-url 'https://<host>/api/<path>'` sends
+one fixed, read-only introspection POST. Neither follows redirects. A 403 or
+429 from the GET skips the POST. Statuses alone do not prove authorization or
+throttling.
 
 ## Results and sharing
 
-Each completed run writes `chart-data.csv`, `chart-data.json`,
-`assessment.json`, and `assessment.md` to its output directory. New run
+The all-pages workflow writes `assessment.json` and `assessment.md`. FSA
+chart-capture mode also writes `chart-data.csv` and `chart-data.json`. New run
 outputs are ignored by Git. Raw network response bodies, browser cookies,
-authorization headers and URL queries are not intentionally saved; chart
-data, response paths and other metadata can still contain sensitive
-information. Do not put credentials in URLs or command lines. Review all
-files and obtain approval before sharing.
+authorization headers, and URL queries are not intentionally saved. FSA
+chart data and other metadata may still be sensitive. Do not put credentials
+in URLs or command lines. Review all files and obtain approval before sharing.
+
+## Historical all-pages review
+
+A separate authenticated review compared representative UI states with the
+data returned to render them and identified opportunities to minimize
+current-view response data. These are data-minimization observations, not
+evidence of unauthorized access or a security breach. Coverage was
+representative rather than exhaustive; backend completeness, authorization,
+and tenant isolation were not established. Detailed evidence remains outside
+this repository and should be shared only with appropriate approval.
 
 Historical assessment reports and scan evidence are not part of this source
 handoff. Review those artifacts separately and obtain approval before sharing

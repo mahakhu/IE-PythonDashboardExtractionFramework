@@ -1,4 +1,4 @@
-"""Collect a bounded, browser-visible FSA chart and limited security observations."""
+"""Run a bounded all-pages UI inventory or capture the FSA chart."""
 
 import argparse
 import csv
@@ -8,6 +8,7 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Dict, List, Optional
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -15,8 +16,19 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 CHART_LABEL = "FSA opportunity bubble matrix"
 MAX_POINTS = 5000
+MAX_API_OBSERVATIONS = 200
 MAX_GRAPHQL_BYTES = 1024 * 1024
 INTROSPECTION_QUERY = "{ __schema { queryType { name } } }"
+PAGE_ROUTES = (
+    ("Overview", "/dashboard/overview"),
+    ("Province and Territories", "/dashboard/province"),
+    ("CMA", "/dashboard/cma"),
+    ("FSA", "/dashboard/fsa"),
+    ("Generational", "/dashboard/generation"),
+    ("Gender", "/dashboard/gender"),
+    ("Summary Report", "/report"),
+    ("Chart Builder", "/builder"),
+)
 COLUMNS = [
     "average_financial_wealth_2025_cad",
     "financial_wealth_cagr_2025_2035_percent",
@@ -24,6 +36,38 @@ COLUMNS = [
     "label",
     "category_code",
 ]
+
+PAGE_INVENTORY_SCRIPT = """() => {
+    const visible = element => {
+        const style = window.getComputedStyle(element);
+        return element.getClientRects().length > 0 &&
+            style.visibility !== 'hidden' && style.display !== 'none';
+    };
+    const text = element => (element.innerText || element.textContent || '')
+        .replace(/\\s+/g, ' ').trim().slice(0, 120);
+    const controls = Array.from(document.querySelectorAll('input, select, textarea'))
+        .filter(visible)
+        .map(element => {
+            const labels = Array.from(element.labels || []).map(text).filter(Boolean);
+            return element.getAttribute('aria-label') || labels.join(' ') ||
+                element.getAttribute('title') || '';
+        })
+        .filter(Boolean).slice(0, 40);
+    const tables = Array.from(document.querySelectorAll('table'))
+        .filter(visible).slice(0, 30)
+        .map(table => ({
+            headers: Array.from(table.querySelectorAll('thead th')).map(text).slice(0, 30),
+            row_count: table.querySelectorAll('tbody tr').length
+        }));
+    return {
+        headings: Array.from(document.querySelectorAll('h1, h2, h3'))
+            .filter(visible).map(text).filter(Boolean).slice(0, 40),
+        controls,
+        tables,
+        visible_chart_count: Array.from(document.querySelectorAll('canvas, [role="img"]'))
+            .filter(visible).length
+    };
+}"""
 
 CHART_SCRIPT = """({label, maxPoints}) => {
     if (!window.echarts || typeof window.echarts.getInstanceByDom !== 'function') {
@@ -46,6 +90,35 @@ CHART_SCRIPT = """({label, maxPoints}) => {
     }
     return null;
 }"""
+
+
+def validate_page_route(page_url, target_origin, expected_route):
+    parts = urlsplit(page_url)
+    if origin(page_url.split("#", 1)[0]) != target_origin:
+        raise ValueError("Page must remain on the exact approved target origin")
+    actual_route = parts.fragment.split("?", 1)[0]
+    if actual_route != expected_route:
+        raise ValueError(f"Expected page route #{expected_route}, found #{parts.fragment}")
+
+
+def first_party_api_observation(response, target_origin):
+    parts = urlsplit(response.url)
+    if parts.scheme != "https" or not parts.path.startswith("/api/"):
+        return None
+    if origin(response.url.split("#", 1)[0]) != target_origin:
+        return None
+    headers = response.headers
+    return {
+        "path": parts.path,
+        "method": response.request.method,
+        "status": response.status,
+        "content_type": headers.get("content-type"),
+        "cache_control": headers.get("cache-control"),
+        "rate_header_present": any(
+            name.lower().startswith(("ratelimit", "x-ratelimit", "retry-after"))
+            for name in headers
+        ),
+    }
 
 
 def origin(url):
@@ -227,6 +300,57 @@ def make_summary(points, filters, network, anonymous, graphql=None, network_trun
     }
 
 
+def write_all_pages_results(output, pages):
+    output.mkdir(parents=True, exist_ok=False)
+    api_responses = sum(len(page["api_responses"]) for page in pages)
+    summary = {
+        "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+        "scope": "manual_all_pages_ui_inventory",
+        "page_count": len(pages),
+        "pages": pages,
+        "observed_api_response_count": api_responses,
+        "network_observations_truncated": any(
+            page["network_observations_truncated"] for page in pages
+        ),
+        "limitations": [
+            "Pages were visited manually; this run did not crawl or navigate the application automatically.",
+            "Chart and table values, API response bodies, cookies, authorization headers, and URL queries were not saved.",
+            "This inventory does not establish backend completeness, authorization, tenant isolation, or security.",
+        ],
+    }
+    with (output / "assessment.json").open("x", encoding="utf-8") as file:
+        json.dump(summary, file, ensure_ascii=False, indent=2, allow_nan=False)
+        file.write("\n")
+
+    report = [
+        "# Manual all-pages assessment",
+        "",
+        f"- Pages visited: {len(pages)}",
+        f"- First-party API response observations: {api_responses}",
+        f"- Network observations truncated: {summary['network_observations_truncated']}",
+        "",
+        "This is a manual UI inventory, not a security certification. The run did not crawl pages or save chart/table values or API response bodies.",
+        "",
+    ]
+    for page in pages:
+        inventory = page["inventory"]
+        statuses = Counter(str(item["status"]) for item in page["api_responses"])
+        report.extend([
+            f"## {page['name']}",
+            "",
+            f"- Route: `#{page['route']}`",
+            f"- Visible headings: {', '.join(inventory['headings']) or 'None observed'}",
+            f"- Labeled controls: {', '.join(inventory['controls']) or 'None observed'}",
+            f"- Tables: {len(inventory['tables'])}; visible chart regions: {inventory['visible_chart_count']}",
+            f"- Table structures: {json.dumps(inventory['tables'], ensure_ascii=False)}",
+            f"- Observed first-party API response statuses: {dict(statuses)}",
+            f"- Network observations truncated for this page: {page['network_observations_truncated']}",
+            "",
+        ])
+    (output / "assessment.md").write_text("\n".join(report), encoding="utf-8")
+    return summary
+
+
 def write_results(output, points, filters, network, anonymous, graphql=None, network_truncated=False):
     output.mkdir(parents=True, exist_ok=False)
     summary = make_summary(points, filters, network, anonymous, graphql, network_truncated)
@@ -272,6 +396,11 @@ def parse_arguments(argv=None):
     parser.add_argument("--output", required=True, type=Path, help="New output directory")
     parser.add_argument("--authorized", action="store_true", help="Confirm authorization")
     parser.add_argument("--synthetic-data", action="store_true", help="Confirm synthetic data")
+    parser.add_argument(
+        "--all-pages",
+        action="store_true",
+        help="Manually inventory all eight documented application pages without capturing data values",
+    )
     parser.add_argument("--browser-executable", help="Optional installed Chromium browser")
     parser.add_argument(
         "--anonymous-url",
@@ -284,6 +413,8 @@ def parse_arguments(argv=None):
     args = parser.parse_args(argv)
     if not args.authorized or not args.synthetic_data:
         parser.error("--authorized and --synthetic-data are required")
+    if args.all_pages and (args.anonymous_url or args.anonymous_graphql_url):
+        parser.error("Anonymous probes are not available in --all-pages mode")
     try:
         origin(args.url)
         if args.anonymous_url:
@@ -297,6 +428,79 @@ def parse_arguments(argv=None):
     return args
 
 
+def run_all_pages(args, sync_playwright, playwright_error):
+    pages: List[Dict[str, Any]] = []
+    active_page: List[Optional[Dict[str, Any]]] = [None]
+    observed_count = [0]
+    stopped = []
+    target_origin = origin(args.url)
+
+    def observe(response):
+        observation = first_party_api_observation(response, target_origin)
+        if observation is None:
+            return
+        if observation["status"] in (403, 429):
+            stopped.append(observation["status"])
+        current = active_page[0]
+        if current is None:
+            return
+        if observed_count[0] < MAX_API_OBSERVATIONS:
+            current["api_responses"].append(observation)
+            observed_count[0] += 1
+        else:
+            current["network_observations_truncated"] = True
+
+    try:
+        with sync_playwright() as playwright:
+            if args.browser_executable:
+                browser = playwright.chromium.launch(
+                    headless=False, executable_path=args.browser_executable
+                )
+            else:
+                browser = playwright.chromium.launch(headless=False)
+            try:
+                context = browser.new_context(accept_downloads=False, service_workers="block")
+                page = context.new_page()
+                page.on("response", observe)
+                page.goto(args.url, wait_until="domcontentloaded", timeout=30000)
+                input("Sign in with the approved test account, then press Enter to begin: ")
+                for name, route in PAGE_ROUTES:
+                    current = {
+                        "name": name,
+                        "route": route,
+                        "api_responses": [],
+                        "network_observations_truncated": False,
+                        "inventory": {},
+                    }
+                    active_page[0] = current
+                    input(
+                        f"Navigate manually to #{route}, wait for it to finish loading, "
+                        "then press Enter: "
+                    )
+                    page.wait_for_timeout(500)
+                    if stopped:
+                        raise RuntimeError(
+                            f"Stopped after HTTP {stopped[0]} from a first-party API"
+                        )
+                    validate_page_route(page.url, target_origin, route)
+                    inventory = page.evaluate(PAGE_INVENTORY_SCRIPT)
+                    if not isinstance(inventory, dict):
+                        raise RuntimeError(f"Could not inventory {name}")
+                    current["inventory"] = inventory
+                    pages.append(current)
+            finally:
+                browser.close()
+        if stopped:
+            raise RuntimeError(f"Stopped after HTTP {stopped[0]} from a first-party API")
+        summary = write_all_pages_results(args.output, pages)
+    except (ValueError, RuntimeError, OSError, EOFError, playwright_error) as exc:
+        print(f"Assessment incomplete: {exc}", file=sys.stderr)
+        return 2
+    print(f"Inventoried {summary['page_count']} pages in {args.output}")
+    print("Page structure and response metadata only; no chart, table, or API body data was saved.")
+    return 0
+
+
 def main(argv=None):
     args = parse_arguments(argv)
     try:
@@ -306,41 +510,33 @@ def main(argv=None):
         print("Playwright is missing. Install the dependencies in requirements.txt.", file=sys.stderr)
         return 2
 
+    if args.all_pages:
+        return run_all_pages(args, sync_playwright, PlaywrightError)
+
     responses = []
     stopped = []
     network_truncated = [False]
     target_origin = origin(args.url)
     try:
         with sync_playwright() as playwright:
-            launch = {"headless": False}
             if args.browser_executable:
-                launch["executable_path"] = args.browser_executable
-            browser = playwright.chromium.launch(**launch)
+                browser = playwright.chromium.launch(
+                    headless=False, executable_path=args.browser_executable
+                )
+            else:
+                browser = playwright.chromium.launch(headless=False)
             try:
                 context = browser.new_context(accept_downloads=False, service_workers="block")
                 page = context.new_page()
 
                 def observe(response):
-                    parts = urlsplit(response.url)
-                    if parts.scheme != "https" or not parts.path.startswith("/api/"):
+                    observation = first_party_api_observation(response, target_origin)
+                    if observation is None:
                         return
-                    if origin(response.url.split("#", 1)[0]) != target_origin:
-                        return
-                    if response.status in (403, 429):
-                        stopped.append(response.status)
-                    if len(responses) < 200:
-                        headers = response.headers
-                        responses.append({
-                            "path": parts.path,
-                            "method": response.request.method,
-                            "status": response.status,
-                            "content_type": headers.get("content-type"),
-                            "cache_control": headers.get("cache-control"),
-                            "rate_header_present": any(
-                                name.lower().startswith(("ratelimit", "x-ratelimit", "retry-after"))
-                                for name in headers
-                            ),
-                        })
+                    if observation["status"] in (403, 429):
+                        stopped.append(observation["status"])
+                    if len(responses) < MAX_API_OBSERVATIONS:
+                        responses.append(observation)
                     else:
                         network_truncated[0] = True
 
