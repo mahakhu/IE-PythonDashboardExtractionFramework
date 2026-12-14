@@ -73,13 +73,20 @@ in URLs or command lines. Review all files and obtain approval before sharing.
 
 ## Historical all-pages review
 
-A separate authenticated review compared representative UI states with the
-data returned to render them and identified opportunities to minimize
-current-view response data. These are data-minimization observations, not
-evidence of unauthorized access or a security breach. Coverage was
-representative rather than exhaustive; backend completeness, authorization,
-and tenant isolation were not established. Detailed evidence remains outside
-this repository and should be shared only with appropriate approval.
+A separate authenticated review looked beyond the rendered UI: it inspected
+sampled API responses across the application and compared their records,
+measures, and series with what each active page or visualization displayed.
+This revealed cases where a response supplied additional data beyond the
+current UI view, helping identify concrete opportunities to minimize API
+responses. The finding is about what the sampled API responses delivered to
+the signed-in application, not access beyond the account's authorization.
+
+The review covered representative pages and API contexts, not every backend
+route or possible filter combination. It did not establish unauthorized
+access, backend completeness, or tenant isolation. The all-pages command
+above is a separate, metadata-only inventory; it does not reproduce the
+historical response-body comparison. Detailed evidence remains outside this
+repository and should be shared only with appropriate approval.
 
 Historical assessment reports and scan evidence are not part of this source
 handoff. Review those artifacts separately and obtain approval before sharing
