@@ -1,0 +1,90 @@
+[
+  {
+    "name": "Province projected matrix",
+    "route": "/dashboard/province",
+    "path": "/api/persona-series/pv_matrix",
+    "instructions": "Set Age, Income and Wealth to All. Select the 2025-2035 projected Opportunity Matrix. Toggle Age to another band and back to All to obtain a fresh response. Confirm all 13 regions are plotted. This contract requires HH2025, FW2025 and FW2035 only.",
+    "chart_id": "ch-pv-matrix",
+    "series_count": 1,
+    "point_count": 13,
+    "years": [2025, 2035],
+    "entities": ["NL", "PE", "NS", "NB", "QC", "ON", "MB", "SK", "AB", "BC", "YT", "NT", "NU"],
+    "measures": {"hh": [2025], "fw": [2025, 2035]},
+    "axis_terms": ["2025", "2035", "wealth"]
+  },
+  {
+    "name": "CMA projected matrix",
+    "route": "/dashboard/cma",
+    "path": "/api/persona-series/cm_matrix",
+    "instructions": "Set Age, Income and Wealth to All and the province filter to All provinces. Select the 2025-2035 projected Opportunity Matrix. Toggle Age to another band and back to All to obtain a fresh response. Confirm all 42 CMAs are plotted. Verify current tooltip/status/export consumers before treating additional HH2035 as unused throughout the application.",
+    "chart_id": "ch-cm-matrix",
+    "series_count": 1,
+    "point_count": 42,
+    "years": [2025, 2035],
+    "entity_count": 42,
+    "forbidden_entities": ["CA"],
+    "measures": {"hh": [2025], "fw": [2025, 2035]},
+    "axis_terms": ["2025", "2035", "wealth"]
+  },
+  {
+    "name": "Province five-region wealth trajectory",
+    "route": "/dashboard/province",
+    "path": "/api/persona-series/pv_trajectory",
+    "instructions": "Set Age to 25-34, Income/Wealth to All. In the trajectory select Financial Wealth, 2005-2035 and ONLY Nova Scotia, Quebec, Ontario, Alberta and British Columbia. Toggle the trajectory metric away and back to Financial Wealth for a fresh response. Confirm those five regions in the legend. This is a wealth-only input contract; add any verified status/tooltip household dependencies to a separate contract before classifying them as unused.",
+    "chart_id": "ch-pv-trajectory",
+    "series_count": 5,
+    "point_count": 155,
+    "years": [2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035],
+    "entities": ["NS", "QC", "ON", "AB", "BC"],
+    "measures": {"fw": [2005, 2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035]}
+  },
+  {
+    "name": "Province regional ranking without Canada",
+    "route": "/dashboard/province",
+    "path": "/api/persona-series/pv_rank",
+    "instructions": "Set Age to 25-34, Income/Wealth to All. Select the 2025 Total Financial Wealth ranking. Change its year away and back to 2025 for a fresh response. Confirm 13 regional bars. Both household and wealth inputs are permitted; Canada is not part of this declared regional ranking contract.",
+    "chart_id": "ch-pv-rank",
+    "series_count": 1,
+    "point_count": 13,
+    "years": [2025],
+    "entities": ["NL", "PE", "NS", "NB", "QC", "ON", "MB", "SK", "AB", "BC", "YT", "NT", "NU"],
+    "measures": {"hh": [2025], "fw": [2025]}
+  },
+  {
+    "name": "CMA Top 5 ranking",
+    "route": "/dashboard/cma",
+    "path": "/api/persona-series/cm_rank",
+    "instructions": "Set demographic filters to All and the province filter to All provinces. Select Top 5, year 2024, Total Financial Wealth. Toggle the ranking year away and back to 2024 for a fresh response. Confirm five CMA bars/rows. This checks count and absence of Canada, not the numerical correctness or identities of the Top 5.",
+    "chart_id": "ch-cm-rank",
+    "series_count": 1,
+    "point_count": 5,
+    "years": [2024],
+    "entity_count": 5,
+    "forbidden_entities": ["CA"],
+    "measures": {"hh": [2024], "fw": [2024]}
+  },
+  {
+    "name": "Generation share excluding Gen Alpha",
+    "route": "/dashboard/generation",
+    "path": "/api/persona-series/gx_share",
+    "instructions": "On the generation share chart select Canada, 2006-2035, Total Financial Wealth and Absolute view. Select all generations EXCEPT Gen Alpha. Toggle its end year away and back to 2035 for a fresh response. Confirm five plotted generations. The deployed series contract maps Gen Alpha to 0; revalidate this mapping if the backend schema changes.",
+    "chart_id": "ch-gx1",
+    "series_count": 5,
+    "point_count": 150,
+    "years": [2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035],
+    "entities": ["CA/1", "CA/2", "CA/3", "CA/4", "CA/5"],
+    "measures": {"fw": [2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035]}
+  },
+  {
+    "name": "Generation trend excluding Gen Alpha",
+    "route": "/dashboard/generation",
+    "path": "/api/persona-series/gx_trend",
+    "instructions": "On the generation trend chart select Canada, 2006-2035 and Total Financial Wealth. Select all generations EXCEPT Gen Alpha. Toggle this chart's end year away and back to 2035 for a fresh response. Confirm five plotted generations. Controls are independent from the share chart.",
+    "chart_id": "ch-gx2",
+    "series_count": 5,
+    "point_count": 150,
+    "years": [2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035],
+    "entities": ["CA/1", "CA/2", "CA/3", "CA/4", "CA/5"],
+    "measures": {"fw": [2006, 2007, 2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026, 2027, 2028, 2029, 2030, 2031, 2032, 2033, 2034, 2035]}
+  }
+]

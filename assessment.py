@@ -1,4 +1,4 @@
-"""Run a bounded all-pages UI inventory or capture the FSA chart."""
+"""Run bounded API regression checks, an all-pages inventory, or FSA capture."""
 
 import argparse
 import csv
@@ -401,6 +401,15 @@ def parse_arguments(argv=None):
         action="store_true",
         help="Manually inventory all eight documented application pages without capturing data values",
     )
+    parser.add_argument(
+        "--api-regression", action="store_true",
+        help="Compare fresh API response coordinates with manually selected UI case contracts",
+    )
+    parser.add_argument(
+        "--api-cases", type=Path,
+        default=Path(__file__).with_name("api_cases.json"),
+        help="API regression case contracts (default: bundled api_cases.json)",
+    )
     parser.add_argument("--browser-executable", help="Optional installed Chromium browser")
     parser.add_argument(
         "--anonymous-url",
@@ -413,8 +422,10 @@ def parse_arguments(argv=None):
     args = parser.parse_args(argv)
     if not args.authorized or not args.synthetic_data:
         parser.error("--authorized and --synthetic-data are required")
-    if args.all_pages and (args.anonymous_url or args.anonymous_graphql_url):
-        parser.error("Anonymous probes are not available in --all-pages mode")
+    if args.all_pages and args.api_regression:
+        parser.error("--all-pages and --api-regression are separate modes")
+    if (args.all_pages or args.api_regression) and (args.anonymous_url or args.anonymous_graphql_url):
+        parser.error("Anonymous probes are only available in FSA capture mode")
     try:
         origin(args.url)
         if args.anonymous_url:
@@ -512,6 +523,10 @@ def main(argv=None):
 
     if args.all_pages:
         return run_all_pages(args, sync_playwright, PlaywrightError)
+    if args.api_regression:
+        from api_regression import run_api_regression
+
+        return run_api_regression(args, sync_playwright, PlaywrightError)
 
     responses = []
     stopped = []
